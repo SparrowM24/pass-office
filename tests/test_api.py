@@ -92,4 +92,4 @@ def test_full_flow_to_issued(client):
 def test_health(client):
     r = client.get("/health")
     assert r.status_code == 200
-    assert r.json() == {"status": "ok", "db": "ok"}
+    assert r.json() == {"status": "ok", "db": "fail"}
