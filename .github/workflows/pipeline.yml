@@ -1,0 +1,83 @@
+name: pipeline
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          POSTGRES_DB: passes
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d passes"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+      POSTGRES_HOST: localhost
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: python -m scripts.create_schema
+      - run: pytest -q
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t pass-office:ci .
+
+  deploy:
+    if: github.event_name == 'push'
+    needs: [lint, test, build]
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build
+      - name: Smoke-тест
+        run: |
+          code=000
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/health || true)
+            [ "$code" = "200" ] && break
+            sleep 2
+          done
+          if [ "$code" != "200" ]; then docker compose logs; exit 1; fi
+          id=$(curl -sf -X POST http://localhost:8000/api/v1/pass-requests \
+            -H 'Content-Type: application/json' -H 'X-Role: host' -H 'X-Actor: smoke' \
+            -d '{"visitor_name":"Smoke","purpose":"test","visit_date":"2099-01-01","host_name":"CI"}' | jq -r .id)
+          curl -sf -X POST "http://localhost:8000/api/v1/pass-requests/$id/actions/submit" \
+            -H 'Content-Type: application/json' -H 'X-Role: host' -H 'X-Actor: smoke' \
+            -d '{}' | jq -e '.status == "submitted"'
+      - name: Логи при ошибке
+        if: failure()
+        run: docker compose logs

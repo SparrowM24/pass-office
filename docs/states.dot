@@ -1,0 +1,31 @@
+digraph states {
+  rankdir=LR;
+  node [shape=box, style="rounded,filled", fillcolor="#eef4ff", fontname="DejaVu Sans", fontsize=11];
+  edge [fontname="DejaVu Sans", fontsize=9];
+
+  start [shape=circle, label="", width=0.2, style=filled, fillcolor=black];
+  issued    [shape=box, style="rounded,filled,bold", fillcolor="#dff5df"];
+  rejected  [shape=box, style="rounded,filled,bold", fillcolor="#fde8e8"];
+  expired   [shape=box, style="rounded,filled,bold", fillcolor="#fff0d6"];
+  cancelled [shape=box, style="rounded,filled,bold", fillcolor="#e8e8e8"];
+
+  start -> draft [label="create"];
+  draft -> submitted [label="submit"];
+  draft -> cancelled [label="cancel"];
+  submitted -> checking [label="start_check"];
+  submitted -> cancelled [label="cancel"];
+  submitted -> expired [label="expire"];
+  checking -> checking [label="security_approve [office_result != approved]\noffice_approve [security_result != approved]"];
+  checking -> approved [label="security_approve [office_result = approved]\noffice_approve [security_result = approved]"];
+  checking -> rejected [label="security_reject [comment]\noffice_reject [comment]"];
+  checking -> on_rework [label="request_rework [comment]"];
+  checking -> cancelled [label="cancel"];
+  checking -> expired [label="expire"];
+  on_rework -> submitted [label="resubmit"];
+  on_rework -> cancelled [label="cancel"];
+  on_rework -> expired [label="expire"];
+  approved -> approved [label="confirm_arrival"];
+  approved -> issued [label="issue [arrived = true]"];
+  approved -> cancelled [label="cancel"];
+  approved -> expired [label="expire"];
+}
