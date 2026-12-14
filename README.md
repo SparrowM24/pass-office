@@ -46,3 +46,4 @@ Settings → Secrets and variables → Actions → New repository secret: `POSTG
 ## Документация
 
 `docs/` — BPMN, диаграмма состояний, таблица переходов.
+
